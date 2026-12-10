@@ -40,21 +40,6 @@ export function starPoints(cx, cy, R, inner) {
   return pts.join(' ');
 }
 
-function clipX(poly, a, b) {   // Sutherland-Hodgman: the part of a convex polygon with a <= x <= b
-  const half = (pts, keep, cut) => {
-    const out = [];
-    for (let j = 0; j < pts.length; j++) {
-      const [x1, y1] = pts[j], [x2, y2] = pts[(j + 1) % pts.length];
-      const k1 = keep(x1), k2 = keep(x2);
-      if (k1) out.push([x1, y1]);
-      if (k1 !== k2) { const t = (cut - x1) / (x2 - x1); out.push([cut, y1 + t * (y2 - y1)]); }
-    }
-    return out;
-  };
-  let pts = a > -1e17 ? half(poly, x => x >= a, a) : poly;
-  return pts.length && b < 1e17 ? half(pts, x => x <= b, b) : pts;
-}
-
 export function seeded(seed) {   // mulberry32
   return () => {
     seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
@@ -71,8 +56,6 @@ function posterCSS(S, fonts, fontFaces) {
 .pline{stroke:var(--c-ink);stroke-width:${S.line_w}}
 .pglow{stroke:var(--c-line_glow);stroke-width:${S.line_w + 4};filter:url(#glow)}
 .pline-absent{stroke:var(--c-ink);stroke-width:5;stroke-dasharray:3 15;stroke-linecap:round;opacity:.5}
-.slash{stroke:var(--c-slash);stroke-width:5;stroke-linecap:square}
-.slash-bg{stroke:var(--c-bg);stroke-width:11;stroke-linecap:round;opacity:.8}
 .tick{stroke:var(--c-tick);stroke-width:${S.tick_w_day};fill:none}
 .tick-w{stroke:var(--c-tick_week);stroke-width:${S.tick_w_week};fill:none}
 .arrow{fill:var(--c-ink)}
@@ -83,8 +66,6 @@ function posterCSS(S, fonts, fontFaces) {
 .beam-cap{stroke-width:3}
 .leader{fill:none;stroke-width:${S.leader_w};stroke-linejoin:miter}
 .pt{stroke:var(--c-bg);stroke-width:3}
-.pt-ol{fill:var(--c-bg)}
-.pt-est{fill:var(--c-deep);stroke-width:4}
 .stem{stroke:var(--c-bright);stroke-width:2;opacity:.7}.stem-minor{stroke:var(--c-dim_soft)}.stem-key{stroke:var(--c-star);opacity:.9}
 .evk{fill:var(--c-star);stroke:var(--c-star_edge);stroke-width:2.5;stroke-linejoin:round}
 ${S.ev_marks === 'filled'   // layout.yaml ev_marks: a filled notable disc and a hollow minor ring, or two outlined circles
@@ -210,16 +191,14 @@ export function renderPoster(data, theme, opts) {
     }
   }
 
-  // ---- lines, ticks, gaps, faces
+  // ---- lines, ticks, faces
   for (const ln of data.lines) {
     const ly = ln.y;
     const pl = opts.live ? ` data-pl="${esc(ln.p)}" data-dim="1"` : '';
     if (ln.start > ln.x0) L.lines.push(`<line x1="${ln.x0}" y1="${ly}" x2="${ln.start}" y2="${ly}" class="pline-absent"${pl}/>`);
-    for (const [a, b] of ln.segs) {
-      L.ticks.unshift(`<line x1="${a}" y1="${ly}" x2="${b}" y2="${ly}" class="pglow"${pl}/>`);
-      L.lines.push(`<line x1="${a}" y1="${ly}" x2="${b}" y2="${ly}" class="pline"${pl}/>`);
-    }
-    L.lines.push(`<g${pl}>${ln.gaps.map(bx => gapMark(bx, ly)).join('')}<path d="M${ln.end} ${ly - 11} L${r1(ln.end + 20)} ${ly} L${ln.end} ${ly + 11}" class="arrow"/></g>`);
+    L.ticks.unshift(`<line x1="${ln.start}" y1="${ly}" x2="${ln.end}" y2="${ly}" class="pglow"${pl}/>`);
+    L.lines.push(`<line x1="${ln.start}" y1="${ly}" x2="${ln.end}" y2="${ly}" class="pline"${pl}/>`);
+    L.lines.push(`<g${pl}><path d="M${ln.end} ${ly - 11} L${r1(ln.end + 20)} ${ly} L${ln.end} ${ly + 11}" class="arrow"/></g>`);
     let dd = '', dw = '';
     for (const [x, wk] of ln.ticks) {
       const hh = wk ? S.tick_week : S.tick_day;
@@ -323,13 +302,12 @@ export function renderPoster(data, theme, opts) {
     if (!e.beam || hiddenEp(e)) continue;
     const bm = e.beam, col = blurEp(e) ? 'var(--c-no_arc)' : arcVar(e.arc);
     const attach = e.leader[e.leader.length - 1][1];
-    const { defs: d, svg } = wedgeFill(bm.poly, attach, bm.near, col, bm.ops, bm.f0, bm.f1, bm.fade0, bm.fade1, `bg-${e.id}`, S);
-    defs.push(...d);
+    const { defs: d, svg } = wedgeFill(bm.poly, attach, bm.near, col, bm.ops, `bg-${e.id}`);
+    defs.push(d);
     let g = `<g class="beam${blurEp(e) ? ' spoiled' : ''}" data-ep="${e.id}" data-dim="1">${svg}`;
-    const ends = [[bm.poly[0][0], bm.f0, bm.est0], [bm.poly[1][0], bm.f1, bm.est1]];
-    for (const [ax, endX, est] of ends) {
-      g += `<line x1="${ax}" y1="${attach}" x2="${endX}" y2="${bm.near}" style="stroke:${col}" class="beam-edge" stroke-opacity="${bm.edge_op}"${est ? ` stroke-dasharray="${S.beam_dash}"` : ''}/>`;
-      if (!est) L.foot.push(`<line x1="${endX}" y1="${bm.near}" x2="${endX}" y2="${r1(bm.near + bm.sign * S.beam_cap)}" style="stroke:${col}" class="beam-cap" stroke-opacity="${(0.95 * bm.alt).toFixed(2)}" data-ep="${e.id}" data-dim="1"/>`);
+    for (const [ax, endX] of [[bm.poly[0][0], bm.f0], [bm.poly[1][0], bm.f1]]) {   // each side: a solid edge and a cap across its end
+      g += `<line x1="${ax}" y1="${attach}" x2="${endX}" y2="${bm.near}" style="stroke:${col}" class="beam-edge" stroke-opacity="${bm.edge_op}"/>`;
+      L.foot.push(`<line x1="${endX}" y1="${bm.near}" x2="${endX}" y2="${r1(bm.near + bm.sign * S.beam_cap)}" style="stroke:${col}" class="beam-cap" stroke-opacity="${(0.95 * bm.alt).toFixed(2)}" data-ep="${e.id}" data-dim="1"/>`);
     }
     L.beams.push(g + '</g>');
   }
@@ -344,9 +322,8 @@ export function renderPoster(data, theme, opts) {
     L.leaders.push(`<path d="M${e.leader.map(p => p.join(' ')).join(' L')}" style="stroke:${col}" class="leader" data-ep="${e.id}" data-dim="1"/>`);
     L.points.push(`<rect x="${r1(e.col - 5)}" y="${r1(attach - 5)}" width="10" height="10" style="fill:${col}" data-ep="${e.id}" data-dim="1"/>`);
     const P = S.point;
-    L.points.push(`<g class="hit ptg" data-hit="ep" data-id="${e.id}" data-ep="${e.id}" data-dim="1">` + (e.hollow
-      ? `<rect x="${r1(ax - P / 2)}" y="${ly - P / 2}" width="${P}" height="${P}" class="pt-ol"/><rect x="${r1(ax - P / 2 + 3.5)}" y="${ly - P / 2 + 3.5}" width="${P - 7}" height="${P - 7}" class="pt-est" style="stroke:${col}"/>`
-      : `<rect x="${r1(ax - P / 2)}" y="${ly - P / 2}" width="${P}" height="${P}" class="pt" style="fill:${col}"/>`) + '</g>');
+    L.points.push(`<g class="hit ptg" data-hit="ep" data-id="${e.id}" data-ep="${e.id}" data-dim="1">` +
+      `<rect x="${r1(ax - P / 2)}" y="${ly - P / 2}" width="${P}" height="${P}" class="pt" style="fill:${col}"/></g>`);
     L.labels.push(card(e, S, col, blur, hit, opts, durFont, `600 ${S.title_fs}px '${TF}'`));
   }
 
@@ -418,43 +395,13 @@ export function fnGlyph(tier, num, fs, G, inner, fnR) {   // fnR: the circle's r
   return `<circle cx="${c}" cy="${c}" r="${fnR[tier]}" class="ev${tier[0]}"/><text x="${c}" y="${c}" class="evnum" font-size="${fs}">${num}</text>`;
 }
 
-function gapMark(bx, ly) {
-  let out = '';
-  for (const cls of ['slash-bg', 'slash'])
-    for (const dx of [-8, 8]) out += `<line x1="${r1(bx + dx - 7)}" y1="${ly + 19}" x2="${r1(bx + dx + 7)}" y2="${ly - 19}" class="${cls}"/>`;
-  return out;
-}
-
-function wedgeFill(poly, yCard, yLine, col, ops, f0, f1, fade0, fade1, gid, S) {
-  const defs = [], out = [], cache = new Map(), steps = S.beam_fade_steps, floor = S.beam_fade_floor;
-  const grad = m => {
-    const k = Math.round(m * 1000) / 1000;
-    if (!cache.has(k)) {
-      const id = `${gid}-${cache.size}`;
-      cache.set(k, id);
-      defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="${yCard}" x2="0" y2="${yLine}">` +
-        `<stop offset="0" style="stop-color:${col}" stop-opacity="${(ops[0] * m).toFixed(3)}"/>` +
-        `<stop offset=".7" style="stop-color:${col}" stop-opacity="${(ops[1] * m).toFixed(3)}"/>` +
-        `<stop offset="1" style="stop-color:${col}" stop-opacity="${(ops[2] * m).toFixed(3)}"/></linearGradient>`);
-    }
-    return cache.get(k);
-  };
-  let cuts = [[-1e18, 1]];
-  if (fade0 > 0) {
-    cuts = [];
-    for (let k = 0; k < steps; k++) cuts.push([k === 0 ? -1e18 : f0 + fade0 * k / steps, floor + (1 - floor) * (k + 0.5) / steps]);
-    cuts.push([f0 + fade0, 1]);
-  }
-  if (fade1 > 0) {
-    cuts = cuts.filter(c => c[0] < f1 - fade1);
-    for (let k = 0; k < steps; k++) cuts.push([f1 - fade1 + fade1 * k / steps, 1 - (1 - floor) * (k + 0.5) / steps]);
-  }
-  cuts.forEach(([a, m], j) => {
-    const b = j + 1 < cuts.length ? cuts[j + 1][0] : 1e18;
-    const piece = clipX(poly, a, b);
-    if (piece.length >= 3) out.push(`<polygon points="${piece.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ')}" fill="url(#${grad(m)})"/>`);
-  });
-  return { defs, svg: out.join('') };
+// A beam's fill: a vertical gradient (ops = opacity at the card, at 70%, at the line), as build.py's wedge_fill
+function wedgeFill(poly, yCard, yLine, col, ops, gid) {
+  const defs = `<linearGradient id="${gid}-0" gradientUnits="userSpaceOnUse" x1="0" y1="${yCard}" x2="0" y2="${yLine}">` +
+    `<stop offset="0" style="stop-color:${col}" stop-opacity="${ops[0].toFixed(3)}"/>` +
+    `<stop offset=".7" style="stop-color:${col}" stop-opacity="${ops[1].toFixed(3)}"/>` +
+    `<stop offset="1" style="stop-color:${col}" stop-opacity="${ops[2].toFixed(3)}"/></linearGradient>`;
+  return { defs, svg: `<polygon points="${poly.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ')}" fill="url(#${gid}-0)"/>` };
 }
 
 function nebulae(W, H, cols, defs) {

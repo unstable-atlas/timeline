@@ -533,7 +533,7 @@ function updateRail(v) {
   const ln = data.lines[0], F = S.face, faceCx = ln.face.x + 60 + F / 2;
   const railW = land ? S.site_rail_w_land : phone ? S.site_rail_w_phone : S.site_rail_w;
   const on = v.tx + faceCx * v.s < (land ? safe.l : 0) + railW;
-  if (on !== railOn) { railOn = on; rail.classList.toggle('on', on); setPaneVar('--rail-shift', on ? railW + 'px' : '0px'); tagBlock = null; }
+  if (on !== railOn) { railOn = on; rail.classList.toggle('on', on); setPaneVar('--rail-shift', on ? railW + 'px' : '0px'); tagBlock = null; if (phone && !land) chSnapChip(); }
   if (!on) return;
   const a = viewer.area(), fh = (land ? S.site_rail_face_land : phone ? S.site_rail_face_phone : S.site_rail_face) + (phone ? 4 : 18), ch = S.site_rail_chip + 14;
   let up = 0, down = 0;
@@ -623,7 +623,12 @@ function buildDock() {
     items.push({ kind: 'ev', num: ev.num, x: m ? m.x : 0, ord: 0 });
   }
   data.majors.forEach((m, i) => { if (!hiddenN(m.first)) items.push({ kind: 'major', i, x: m.x, ord: 1 }); });
+  // majors keep their place by x; events fill the other slots in number order (story order), since crowded marks
+  // slide sideways and their x order can differ from their numbers
   items.sort((a, b) => a.x - b.x || a.ord - b.ord || (a.num || 0) - (b.num || 0));
+  const evs = items.filter(it => it.kind === 'ev').sort((a, b) => a.num - b.num);
+  let k = 0;
+  for (let j = 0; j < items.length; j++) if (items[j].kind === 'ev') items[j] = evs[k++];
   dockItems = items;
   const html = items.map(chipHTML).join('');
   dockRow.innerHTML = html; evList.innerHTML = html;
@@ -771,15 +776,13 @@ function hover(e) {
   const near = open ? nearMark(e.clientX, e.clientY) : null;
   const mj = open && !near ? nearMajor(e.clientX, e.clientY) : null;
   const ab = open && !near && mj == null ? nearAbsent(e.clientX, e.clientY) : null;
-  const gap = open && !near && mj == null && !ab ? nearGap(e.clientX, e.clientY, S.site_mark_hit) : null;
   const face = h && h.dataset.hit === 'face' ? h.dataset.face : null;
   stage.classList.toggle('u-pointer', !!near || mj != null || !!ab);
   setHoverLine(face || (ab && ab.p) || null);
-  setHalo(!near && mj == null && !ab && !gap && h && (h.dataset.hit === 'arc' || h.dataset.hit === 'title' || face) ? h : null);
+  setHalo(!near && mj == null && !ab && h && (h.dataset.hit === 'arc' || h.dataset.hit === 'title' || face) ? h : null);
   if (near) { highlight('ev', near.num); hoverLabel(markTip(near.num), e, `ev:${near.num}`); return; }
   if (mj != null) { highlight('major', mj); hoverLabel(majorLabel(mj), e, `mj:${mj}`); return; }
   if (ab) { highlight(null); hoverLabel(joinText(ab.p), e); return; }
-  if (gap) { highlight(null); hoverLabel(GAP_TEXT, e, `gap:${gap.p}:${gap.x}`); return; }
   if (!h) { highlight(null); hoverLabel(null); return; }
   if (face) { highlight(null); hoverLabel(null); return; }
   if (h.dataset.hit === 'title') { highlight(null); hoverLabel('About & credits', e, 'title'); return; }
@@ -810,16 +813,6 @@ function nearAbsent(cx, cy) {   // a dotted stretch within site_major_pad screen
     }
   }
   return null;
-}
-// A gap mark (//, a stretch of story time of unknown length): the nearest within pad screen px, {p, x, y}
-function nearGap(cx, cy, pad) {
-  const [px, py] = viewer.toPoster(cx, cy), R = pad / viewer.s;
-  let best = null, bd = Infinity;
-  for (const ln of data.lines) for (const x of ln.gaps) {
-    const d = rectDist(px, py, x - 16, ln.y - 20, x + 16, ln.y + 20);
-    if (d <= R && d < bd) { bd = d; best = { p: ln.p, x, y: ln.y }; }
-  }
-  return best;
 }
 function faceBox(p) {   // the face drawn at the start of a line, with its name under it (poster px)
   const ln = data.lines.find(l => l.p === p), fx = ln.face.x + 60, fy = ln.face.y, F = S.face;
@@ -891,7 +884,7 @@ function nearMark(cx, cy) {   // the nearest watched event mark within site_mark
   }
   return best;
 }
-// The hover label beside the cursor. With a key (a mark, a major line or a gap mark) it's a tooltip: it shows after
+// The hover label beside the cursor. With a key (a mark or a major line) it's a tooltip: it shows after
 // `delay` (site_tip_ms unless given) on the same target and then follows the cursor; without one it shows at once.
 const hoverEl = $('#hover-label');
 let tipKey = null, tipTimer = null, tipAt = null;
@@ -903,17 +896,6 @@ function hoverLabel(text, e, key = null, delay = S.site_tip_ms) {
   if (!text) { l.hidden = true; return; }
   const show = () => { l.textContent = text; l.hidden = false; put(tipAt); };
   if (key && delay > 0) { l.hidden = true; tipTimer = setTimeout(show, delay); } else show();
-}
-
-// A touch tap on something that only has a tooltip (a gap mark): the hover label above the finger, for a few seconds.
-function tapTip(text, e) {
-  const l = hoverEl;
-  clearTimeout(tipTimer); tipKey = 'tap';
-  l.textContent = text; l.hidden = false;
-  const w = l.offsetWidth, h = l.offsetHeight;
-  const x = Math.max(8, Math.min(innerWidth - w - 8, e.clientX - w / 2)), y = Math.max(8, e.clientY - h - 28);
-  l.style.transform = `translate(${x}px,${y}px)`;
-  tipTimer = setTimeout(() => { if (tipKey === 'tap') hoverLabel(null); }, 3000);
 }
 
 // ---------------------------------------------------------------- taps and clicks
@@ -929,22 +911,19 @@ function tap(target, e) {
   const sheet = phone && chIsOpen();
   closeTransient();
   ghost = e.pointerType !== 'mouse' ? { t: performance.now() + 600, x: e.clientX, y: e.clientY } : null;
-  if (e.pointerType !== 'mouse') hoverLabel(null);   // a tapped tooltip (a gap mark's) goes on the next tap
+  if (e.pointerType !== 'mouse') hoverLabel(null);
   let hit = null;
   if (e.pointerType === 'mouse') {
     const h = hitOf(target), open = !h || h.dataset.hit === 'arc', near = open ? nearMark(e.clientX, e.clientY) : null;
     const mj = open && !near ? nearMajor(e.clientX, e.clientY) : null;
     const ab = open && !near && mj == null ? nearAbsent(e.clientX, e.clientY) : null;
-    const gap = open && !near && mj == null && !ab ? nearGap(e.clientX, e.clientY, S.site_mark_hit) : null;
     if (near) hit = { kind: 'ev', num: near.num, mark: near };
     else if (mj != null) hit = { kind: 'major', i: mj, at: majorAt(mj, e) };
     else if (ab) hit = { kind: 'line', p: ab.p, box: ab.box };
-    else if (gap) hit = { kind: 'gap' };
     else if (h) hit = hitFromEl(h, e);
   } else hit = nearestHit(e.clientX, e.clientY);
   if (!hit) { if (popState) closePop(); else if (!sheet) unfocusArc(); return false; }
   if (hit.kind === 'about') { openPanel('about'); return true; }
-  if (hit.kind === 'gap') { closePop(); if (e.pointerType !== 'mouse') tapTip(GAP_TEXT, e); return true; }
   if (hit.kind === 'arc') { closePop(); focusArc(hit.arc); return true; }
   if (hit.kind === 'line') { toggleCard(hit.p, hit.box); return true; }
   openPop(hit, { glide: phone });
@@ -999,10 +978,6 @@ function nearestHit(cx, cy) {
       const x = Math.max(ln.x0, Math.min(ln.start, px));
       if (da <= RL) cands.push({ d: da, pr: 3.6, hit: { kind: 'line', p: ln.p, box: [x - 2, ln.y - 4, x + 2, ln.y + 4] } });
     }
-  }
-  for (const ln of data.lines) for (const x of ln.gaps) {   // gap marks: a tap shows what they mean
-    const d = rectDist(px, py, x - 16, ln.y - 20, x + 16, ln.y + 20);
-    if (d <= R) cands.push({ d, pr: 3.7, hit: { kind: 'gap' } });
   }
   if (titleBox) { const d = rectDist(px, py, ...titleBox); if (d <= R) cands.push({ d, pr: 5, hit: { kind: 'about' } }); }
   for (const b of data.brackets) {   // brackets last: a tap on one focuses its arc
@@ -1646,7 +1621,9 @@ function chSnapChip() {
   const chip = $('#char-chip');
   if (!chip || chip.hidden || !viewer) return;
   const a = viewer.area(), dpr = devicePixelRatio || 1, snap = v => Math.round(v * dpr) / dpr, portrait = phone && !land;
-  let x0 = portrait ? 0 : a.x0, x1 = innerWidth;   // the landscape column, as a neighbour, limits it below
+  // in portrait the face rail, when shown, limits it on the left (its stacked faces sit in the chip's row); the
+  // landscape column, as a neighbour, limits it below
+  let x0 = portrait ? (railOn ? S.site_rail_w_phone : 0) : a.x0, x1 = innerWidth;
   chip.style.transform = 'none';
   const r = chip.getBoundingClientRect(), mid = (x0 + x1) / 2;
   const others = [...$$('#bar > :not(.u-grow)'), chPanel(), land && popState ? pop : null]
@@ -1720,14 +1697,14 @@ function freeView() {
 // The Key explains only what a visitor needs to read the poster, with the poster's own legend glyphs (data.legend.rows:
 // [svg, text, key]) and the site's own short wording; the poster's longer legend rows are left out. A row is
 // [key, text] (a glyph from the poster's legend, or 'card', drawn here) or [null, text] (a line of text).
-const GAP_TEXT = 'Time skipped here; length unknown';
 // A row's text may start with "**Name**:", shown bold. Events are one ranked list, biggest first (TIERS).
 const LEGEND = () => [
   ['Events', [[null, 'The bigger and brighter, the more it matters.'],
     ...TIERS.map(t => [t, `**${TIER[t]}**: ${tierDef(t)[0].toLowerCase()}${tierDef(t).slice(1).replace(/\.$/, '')}`]),
-    [null, `${phone ? 'Tap' : 'Click'} any mark to read it.` + (eventsOn() ? ' **Events** lists them all in story order.' : '')]]],
+    [null, `${phone ? 'Tap' : 'Click'} any mark to read it.` + (eventsOn() ? ' **Events** lists them all in story order.' : '')],
+    [null, '**Banned** means killed: death is permanent on this server. A **chunk ban** only traps a player.']]],
   ['Episodes', [['card', `**Episode**: its colour is its arc. ${phone ? 'Tap' : 'Click'} it for a summary and the video`], ['beam', '**Beam**: the days a long episode covers']]],
-  ['Time', [[null, 'Time runs left to right; the same spot on every line is the same moment.'], ['ticks', '1 tick = 1 day in the story'], ['gap', GAP_TEXT]]],
+  ['Time', [[null, 'Time runs left to right; the same spot on every line is the same moment.'], ['ticks', '1 tick = 1 day in the story']]],
 ];
 const bold = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 function buildLegend() {

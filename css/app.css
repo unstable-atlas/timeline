@@ -551,7 +551,7 @@ body:not(.phone) #char-chip { top: calc(10px + var(--safe-t)); }
 .u-ccstep:disabled:hover { background: none; }
 .u-ccname { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 0 8px; font-size: 14px; }
 .u-ccn { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.u-ccm { color: var(--ui-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.u-ccm { color: var(--ui-dim); white-space: nowrap; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1000; }   /* the count gives way before the name */
 .u-ccx { width: 38px; padding: 0; font-size: 14px; color: var(--ui-dim); border-left: 1px solid var(--ui-line) !important; }
 body.phone .u-ccstep, body.phone .u-ccx { width: 44px; }
 body.land #char-chip { top: var(--side-top); }
