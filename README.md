@@ -1,6 +1,6 @@
 # Unstable Universe Timeline
 
-An interactive story timeline of the Unstable Universe (Unstable SMP) Minecraft series: every canon episode from E001 to E161, its arcs and its key events, placed in story order on one map you can pan, zoom and search.
+An interactive story timeline of the Unstable Universe (Unstable SMP) Minecraft series: every canon episode from E001 to E167, its arcs and its key events, placed in story order on one map you can pan, zoom and search.
 
 **Open it: https://unstable-atlas.github.io/timeline/**
 
@@ -178,3 +178,9 @@ This is a fan project. It is unofficial and not affiliated with or endorsed by t
 | E159 | [10,000 Players Simulate COLD WAR in Minecraft](https://www.youtube.com/watch?v=y5IdSoHdkgg) | SpokeIsHere |
 | E160 | [10,000 VS 10,000 Player Minecraft War](https://www.youtube.com/watch?v=ZT-k42SC7L0) | FlameFrags |
 | E161 | [10,000 Player Minecraft War: Nether VS Overworld](https://www.youtube.com/watch?v=bHxLy6Qza3M) | ParrotX2 |
+| E162 | [10,000 Players Simulate WORLD WAR in Minecraft](https://www.youtube.com/watch?v=qvR50Jh7OmU) | SpokeIsHere |
+| E163 | [50,000 Player Minecraft War: Nether VS Overworld](https://www.youtube.com/watch?v=-YEo4K3UcRk) | ParrotX2 |
+| E164 | [I Explored Beyond the Minecraft Nether](https://www.youtube.com/watch?v=rRcSULCJcAI) | Wemmbu |
+| E165 | [Protecting the Tomb of the Minecraft Mafia](https://www.youtube.com/watch?v=XbNyc7Azh7A) | FlameFrags |
+| E166 | [10,000 Minecraft Player War: END vs NETHER](https://www.youtube.com/watch?v=FZcTjE_PdBU) | SpokeIsHere |
+| E167 | [100,000 Player Minecraft War: Nether VS Overworld](https://www.youtube.com/watch?v=y8ZDtmZK56M) | ParrotX2 |
